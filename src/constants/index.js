@@ -217,7 +217,7 @@ export const navLinks = [
       pos: 'Incoming Software Engineer Intern',
       duration: 'Summer 2027',
       title: 'Joining the engineering team for Summer 2027.',
-      icon: '/assets/duolingo.svg',
+      icon: '/assets/duolingo_logo.png',
       shot: 'top3',
     },
     {

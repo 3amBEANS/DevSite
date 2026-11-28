@@ -44,26 +44,23 @@ const Story = () => {
   const fig = String(active + 2).padStart(2, '0');
 
   return (
-    <section ref={section} id="home" className="relative c-space lg:grid lg:grid-cols-[1.4fr_1fr] lg:gap-10">
-      {/* pinned court */}
-      <div className="sticky top-[68px] lg:top-0 z-20 h-[44vh] lg:h-screen bg-black-100 lg:bg-transparent lg:pt-16">
-        <div className="relative h-full w-full">
-          <HoopsScene shot={shot} active={inView} />
-          <div className="pointer-events-none absolute inset-x-0 top-3 lg:top-6 flex justify-between font-mono text-[11px] uppercase tracking-[0.2em] text-white-500">
-            <span>Fig {fig}</span>
-            <span className="text-white-700">{SHOTS[shot].name}</span>
-          </div>
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 lg:bottom-10 flex justify-between font-mono text-[11px] uppercase tracking-[0.2em] text-white-500">
-            <span>Scroll to shoot</span>
-            <span>
-              {shotDistance(shot).toFixed(1)} m to rim
-            </span>
-          </div>
+    <section ref={section} id="home" className="relative">
+      {/* pinned court: full width, copy scrolls over it on desktop */}
+      <div className="sticky top-[68px] lg:top-0 z-20 lg:z-0 h-[44vh] lg:h-screen bg-black-100 lg:bg-transparent">
+        <HoopsScene shot={shot} active={inView} eventSource={section} />
+        <div className="pointer-events-none absolute inset-x-0 top-3 lg:top-24 max-w-7xl mx-auto c-space flex justify-between font-mono text-[11px] uppercase tracking-[0.2em] text-white-500">
+          <span>Fig {fig}</span>
+          <span className="text-white-700">{SHOTS[shot].name}</span>
+        </div>
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 lg:bottom-10 max-w-7xl mx-auto c-space flex justify-between font-mono text-[11px] uppercase tracking-[0.2em] text-white-500">
+          <span>Scroll to shoot</span>
+          <span>{shotDistance(shot).toFixed(1)} m to rim</span>
         </div>
       </div>
 
-      {/* scrolling copy */}
-      <div className="relative z-10">
+      {/* scrolling copy, overlaid on the right of the court on desktop */}
+      <div className="relative z-10 max-w-7xl mx-auto c-space lg:-mt-[100vh]">
+      <div className="lg:ml-auto lg:w-[44%]">
         <div
           data-i={-1}
           ref={(el) => (blocks.current[0] = el)}
@@ -71,7 +68,7 @@ const Story = () => {
           <p className="sm:text-2xl text-xl font-medium text-white-600">
             Hi, I&apos;m Aiden <span className="waving-hand">✌️</span>
           </p>
-          <h1 className="text-gray_gradient xl:text-6xl md:text-5xl text-4xl font-black !leading-tight">
+          <h1 className="text-gray_gradient xl:text-[3.4rem] md:text-5xl text-4xl font-black !leading-tight">
             Building websites, products & shots from anywhere on the floor.
           </h1>
           <p className="text-white-600 max-w-md">
@@ -96,7 +93,7 @@ const Story = () => {
             }`}>
             <div
               className={`w-full rounded-2xl border p-6 flex gap-5 transition-colors duration-700 ${
-                active === i ? 'border-black-500 bg-black-200' : 'border-black-300 bg-black-200/40'
+                active === i ? 'border-black-500 bg-black-200/75 backdrop-blur-md' : 'border-black-300 bg-black-200/30 backdrop-blur-sm'
               }`}>
               <Logo src={icon} name={name} />
               <div>
@@ -111,6 +108,7 @@ const Story = () => {
           </article>
         ))}
         <div className="h-[20vh]" />
+      </div>
       </div>
     </section>
   );

@@ -9,9 +9,11 @@ import Footer from './sections/Footer.jsx'
 
 const App = () => {
   return (
+    <>
+    <Navbar/>
+    {/* full-bleed: the court canvas spans the whole viewport */}
+    <Story />
     <main className = "max-w-7xl mx-auto">
-      <Navbar/>
-      <Story />
       <About/>
       <Projects/>
       {/* <Clients/> */}
@@ -19,6 +21,7 @@ const App = () => {
       <Contact/>
       <Footer/>
     </main>
+    </>
   )
 }
 
