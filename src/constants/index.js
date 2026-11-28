@@ -210,26 +210,42 @@ export const navLinks = [
     
   ];
   
-  export const calculateSizes = (isSmall, isMobile, isTablet) => {
-    return {
-      deskScale: isSmall ? 0.05 : isMobile ? 0.06 : 0.065,
-      deskPosition: isMobile ? [0.5, -4.5, 0] : [0.25, -5.5, 0],
-      cubePosition: isSmall ? [4, -5, 0] : isMobile ? [5, -5, 0] : isTablet ? [7, -5, 0] : [9, -5.5, 0],
-      reactLogoPosition: isSmall ? [3, 4, 0] : isMobile ? [5, 1, 0] : isTablet ? [7, 1, 0] : [9, 1, 0],
-      ringPosition: isSmall ? [-5, 0, 0] : isMobile ? [-10, 6, 0] : isTablet ? [-16, 0, 0] : [-22, 0, 0],
-      targetPosition: isSmall ? [-5, -10, -10] : isMobile ? [-9, -10, -10] : isTablet ? [-11, -7, -10] : [-13, -13, -10],
-    };
-  };
-  
   export const workExperiences = [
+    {
+      id: 7,
+      name: 'Duolingo',
+      pos: 'Incoming Software Engineer Intern',
+      duration: 'Summer 2027',
+      title: 'Joining the engineering team for Summer 2027.',
+      icon: '/assets/duolingo_logo.png',
+      shot: 'top3',
+    },
+    {
+      id: 6,
+      name: 'OKC',
+      pos: 'Incoming Software Engineer Intern',
+      duration: 'Spring 2027',
+      title: 'Joining the engineering team for Spring 2027.',
+      icon: '/assets/okc.svg',
+      shot: 'corner3',
+    },
+    {
+      id: 5,
+      name: 'Cargolabs',
+      pos: 'Software Engineer',
+      duration: '2025 - 2026',
+      title: 'Shipped the Matterhorn insurance product end-to-end (MySQL schema, Next.js/Vercel API, React quote-to-purchase flow), integrated Stripe Connect with server-side ACH blocking to stop payment failures, and cut PostgreSQL join queries from 60s+ to under 10s with indexes.',
+      icon: '/assets/cargolabs.png',
+      shot: 'wing3',
+    },
     {
       id: 1,
       name: 'Forge',
       pos: 'Part-time SWE',
       duration: '2025 - Present',
-      title: "Maintained a multi-service integration connecting React frontend with Firebase Cloud Functions backend, coordinating API calls to SendGrid (transactional emails), Airtable (candidate data), and Slack (team notifications) to automate the intern matching workflow.",
+      title: "Maintained a multi-service integration connecting React frontend with Firebase Cloud Functions backend, coordinating API calls to SendGrid (transactional emails), Airtable (candidate data), and Slack (team notifications) to automate an intern matching workflow.",
       icon: '/assets/forge.png',
-      animation: 'salute',
+      shot: 'elbow',
     },
     {
       id: 2,
@@ -238,7 +254,7 @@ export const navLinks = [
       duration: '2025 - 2025',
       title: "Deployed 10+ UI bug fixes written in TypeScript across a React Native pharmaceutical platform, addressing usability and layout issues that enabled the team to deliver quality-of-life improvements 15% faster and elevate end-user satisfaction.",
       icon: '/assets/lumistry.png',
-      animation: 'victory',
+      shot: 'layup',
     },
     {
       id: 3,
@@ -247,7 +263,7 @@ export const navLinks = [
       duration: '2024 - 2025',
       title: "Initiated and launched a full-stack web application using Django to aggregate and analyze impression, engagement, and view count data for 300+ creators across Instagram, Facebook, and YouTube APIs.",
       icon: '/assets/streamhorseTransparent.png',
-      animation: 'clapping',
+      shot: 'wingL',
     },
     {
       id: 4,
@@ -256,6 +272,6 @@ export const navLinks = [
       duration: '2023 - 2023',
       title: "Developed user interfaces in Unity, including a statistics tracker that boosted game replayability by 30%. Collaborated with teams to test the game on Epic Games and Steam, reported performance bugs, and assisted in resolving cross-platform issues for Meta Quest and PC.",
       icon: '/assets/starlightVintage.png',
-      animation: 'clapping',
+      shot: 'ft',
     },
   ];
