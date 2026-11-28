@@ -64,11 +64,16 @@ const Story = () => {
         <div
           data-i={-1}
           ref={(el) => (blocks.current[0] = el)}
-          className="min-h-[60vh] lg:min-h-screen flex flex-col justify-center gap-4 py-16">
+          className="relative isolate min-h-[60vh] lg:min-h-screen flex flex-col justify-center gap-4 py-16">
+          {/* soft pool of darkness behind the intro so it reads over the lit court edge */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -inset-x-20 inset-y-[18%] -z-10 hidden lg:block rounded-full blur-2xl bg-[radial-gradient(ellipse_at_center,rgba(1,1,3,0.85)_0%,rgba(1,1,3,0.6)_45%,transparent_72%)]"
+          />
           <p className="sm:text-2xl text-xl font-medium text-white-600">
             Hi, I&apos;m Aiden <span className="waving-hand">✌️</span>
           </p>
-          <h1 className="text-gray_gradient xl:text-[3.4rem] md:text-5xl text-4xl font-black !leading-tight">
+          <h1 className="text-gray_gradient xl:text-[3.4rem] md:text-5xl text-4xl font-black !leading-tight drop-shadow-[0_2px_14px_rgba(0,0,0,0.7)]">
             Building websites, products & shots from anywhere on the floor.
           </h1>
           <p className="text-white-600 max-w-md">
