@@ -195,3 +195,86 @@ body {
     transform: rotate(0deg);
   }
 }
+/* ---- Shot meter (basketball game) ---- */
+.hoops-meter {
+  position: relative;
+  width: 12px;
+  height: 92px;
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.hoops-meter[data-on='true'] {
+  opacity: 1;
+  transform: scale(1);
+}
+.hoops-meter__track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(8, 8, 12, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+/* the green window; the brighter inner strip is a perfect release */
+.hoops-meter__band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgba(74, 222, 128, 0.22);
+  border-top: 1px solid rgba(74, 222, 128, 0.9);
+  border-bottom: 1px solid rgba(74, 222, 128, 0.9);
+}
+.hoops-meter__band::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 30%;
+  height: 40%;
+  background: rgba(134, 239, 172, 0.45);
+}
+.hoops-meter__fill {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  height: 0;
+  border-radius: 999px;
+  background: linear-gradient(to top, #b8501c, #f28a3c);
+}
+.hoops-meter__fill[data-zone='green'] {
+  background: linear-gradient(to top, #16a34a, #86efac);
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.8);
+}
+.hoops-meter__fill[data-zone='late'] {
+  background: linear-gradient(to top, #b91c1c, #f87171);
+}
+.hoops-meter__label {
+  position: absolute;
+  left: 22px;
+  top: 50%;
+  white-space: nowrap;
+  font-family: 'General Sans', sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  opacity: 0;
+  transform: translate(-6px, -50%);
+  transition: opacity 0.15s ease, transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.hoops-meter__label:not([data-q='']) {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+.hoops-meter__label[data-q='perfect'] { color: #86efac; }
+.hoops-meter__label[data-q='good'] { color: #e4e4e6; }
+.hoops-meter__label[data-q='slight'] { color: #fbbf24; }
+.hoops-meter__label[data-q='very'] { color: #f87171; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hoops-meter,
+  .hoops-meter__label { transition: none; }
+}
