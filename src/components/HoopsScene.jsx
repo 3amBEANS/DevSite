@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Edges } from '@react-three/drei';
+import { Edges, Html } from '@react-three/drei';
+import { hoopsAudio } from './hoopsAudio.js';
 import * as THREE from 'three';
 
 // World units are metres. Floor top is y = 0, baseline at z = -7.6, rim centre below.
@@ -58,12 +59,6 @@ const G = 9.8;
 const fallTime = (v0, h) => (-v0 + Math.sqrt(v0 * v0 + 2 * G * h)) / G; // drop h metres starting at v0 downward
 const FALL = fallTime(0, RIM.y - 0.12); // free fall from rim to floor
 const POST = FALL + 1.2; // fall + bounce back to the shooter
-
-// Misses clank off the side of the rim and kick out.
-const MISS_UP = 1.6; // vertical speed off the rim
-const MISS_AIM = 0.24; // how far off centre the ball lands on the rim
-const MISS_FALL = fallTime(-MISS_UP, RIM.y + 0.04 - 0.12);
-const MISS_POST = MISS_FALL + 1.2;
 
 // Dunk timeline: drive, gather, rise, slam, hang on the rim, drop, jog back.
 const DRIVE_SPEED = 6.5;
@@ -273,7 +268,72 @@ const Limb = ({ len, r, color, children }) => (
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
-function Player({ shot }) {
+// ---- Shot meter (play mode) ----
+// Pressing starts the gather; the meter fills from the press, and the green window sits on the
+// top of the jump. Hold past the top and he hangs there until you let go or the meter tops out.
+const PERFECT_T = REL - DRIB; // seconds from press to the apex of the jump
+const METER_FULL = 0.85; // meter is full here and the ball goes up on its own (very late)
+const greenWindow = (key) => Math.min(0.075, Math.max(0.035, 0.085 - 0.006 * shotDistance(key)));
+
+const judge = (held, key) => {
+  const w = greenWindow(key);
+  const e = held - PERFECT_T;
+  const a = Math.abs(e);
+  const early = e < 0;
+  if (a <= 0.4 * w) return { held, make: true, q: 'perfect', kind: 'make', label: 'Perfect release' };
+  if (a <= w) return { held, make: true, q: 'good', kind: 'make', label: 'Good release' };
+  if (a <= 2.6 * w)
+    return { held, make: false, q: 'slight', kind: early ? 'front' : 'back', label: early ? 'Slightly early' : 'Slightly late' };
+  return { held, make: false, q: 'very', kind: early ? 'airball' : 'brick', label: early ? 'Way early' : 'Way late' };
+};
+
+// Where a jump shot goes and what it does once it gets there.
+const planShot = (R, outcome) => {
+  const f = v3(RIM.x - R.x, 0, RIM.z - R.z).normalize();
+  const left = v3(f.z, 0, -f.x); // left of a shooter facing f
+  const j = (Math.random() - 0.5) * 1.2; // a little sideways variety on misses
+  const p = { kind: outcome, make: false, aim: RIM.clone(), carom: v3(0, 0, 0), up: 0, clank: 0 };
+  const rimHit = (forward, side, lift, carom, up, clank) => {
+    p.aim.addScaledVector(f, forward).addScaledVector(left, side);
+    p.aim.y += lift;
+    p.carom = carom;
+    p.up = up;
+    p.clank = clank;
+  };
+  switch (outcome) {
+    case 'make':
+      p.make = true;
+      break;
+    case 'missL':
+    case 'missR': {
+      const s = outcome === 'missL' ? 1 : -1;
+      rimHit(0, 0.24 * s, 0.04, left.clone().multiplyScalar(1.5 * s).addScaledVector(f, -0.5), 1.6, 0.06);
+      break;
+    }
+    case 'front': // short: off the front of the rim, back toward him
+      rimHit(-0.22, j * 0.08, 0.04, f.clone().multiplyScalar(-1.5).addScaledVector(left, j * 0.8), 1.3, 0.05);
+      break;
+    case 'back': // long: pops up off the back iron
+      rimHit(0.22, j * 0.08, 0.04, f.clone().multiplyScalar(-1.1).addScaledVector(left, j), 2.4, 0.07);
+      break;
+    case 'brick': // way long: hard off the back iron
+      rimHit(0.26, j * 0.1, 0.06, f.clone().multiplyScalar(-2).addScaledVector(left, j), 3.2, 0.1);
+      break;
+    case 'airball': // way short: never reaches the rim
+      p.aim.addScaledVector(f, -0.75).addScaledVector(left, j * 0.15);
+      p.aim.y = 0.12;
+      break;
+    default:
+  }
+  p.fall = p.make ? FALL : outcome === 'airball' ? 0 : fallTime(-p.up, p.aim.y - 0.12);
+  p.post = p.make ? POST : p.fall + 1.2;
+  return p;
+};
+
+// Did the dribble hit the floor between two loop times? (floor contacts at 0.25 and 0.75)
+const crossed = (a, b, x) => (a <= b ? a < x && b >= x : a < x || b >= x);
+
+function Player({ shot, game }) {
   const root = useRef();
   const body = useRef();
   const armL = useRef();
@@ -285,6 +345,11 @@ function Player({ shot }) {
   const ball = useRef();
   const net = useRef();
   const rim = useRef();
+  const anchor = useRef();
+  const meterEl = useRef();
+  const fillEl = useRef();
+  const bandEl = useRef();
+  const labelEl = useRef();
 
   const [sx, sz] = SHOTS[shot].spot;
   const s = useRef({
@@ -295,9 +360,21 @@ function Player({ shot }) {
     walk: 0,
     mode: rollOutcome(),
     R: null,
-    plan: null,
+    plan: null, // dunk
+    shotPlan: null, // jump shot
+    press: null, // play mode: the press that started this shot
+    result: null, // play mode: how the release was judged
+    gatherFrom: null,
+    seenPress: 0,
+    started: 0,
+    arrived: false,
+    dribT: 0,
   });
   const scratch = useMemo(() => ({ pos: new THREE.Vector3(), rimL: new THREE.Vector3() }), []);
+  // Mount the meter inside the canvas's own box. By default drei puts <Html> in the event source
+  // (the whole scrolling section), which drifts away from the pinned court as you scroll.
+  const gl = useThree((state) => state.gl);
+  const overlay = useMemo(() => ({ current: gl.domElement.parentNode }), [gl]);
 
   const pointArm = (arm, side, target, bodyY) => {
     // Shoulder is in body space; aim the arm (which hangs along -y) at the hand target.
@@ -309,14 +386,26 @@ function Player({ shot }) {
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 1 / 30);
     const st = s.current;
+    const g = game?.current;
+    const playing = !!g?.playing;
+    const now = performance.now();
+    const sfx = (name, arg) => playing && hoopsAudio.play(name, arg);
 
     // Only switch shots while the ball is in hand, so it never teleports mid-flight.
     if (st.t < DRIB) st.shot = shot;
     const cfg = SHOTS[st.shot];
     const tf = 0.7 + shotDistance(st.shot) * 0.05;
+
+    // Hand control over (or back) only while he is dribbling.
+    if (playing && st.mode !== 'play' && st.t < DRIB) {
+      st.mode = 'play';
+      st.plan = null;
+    }
+    if (!playing && st.mode === 'play' && !st.press) st.mode = rollOutcome();
+
     const total = () => {
       if (st.mode === 'dunk') return st.plan ? st.plan.end : Infinity;
-      return REL + tf + (st.mode === 'make' ? POST : MISS_POST);
+      return st.shotPlan ? REL + tf + st.shotPlan.post : Infinity;
     };
 
     // Walk to the spot (dribbling the whole way).
@@ -324,7 +413,7 @@ function Player({ shot }) {
     const dist = tmp.length();
     const moving = dist > 0.08;
     if (moving) {
-      const step = Math.min(dist, 3.2 * dt);
+      const step = Math.min(dist, (st.mode === 'play' ? 6.5 : 3.2) * dt); // jogs to the spot when you have the ball
       st.pos.addScaledVector(tmp.normalize(), step);
       st.walk += dt * 9;
       if (st.t > DRIB - 0.05) st.t -= 1; // stay in the dribble, period 1 s keeps it seamless
@@ -332,12 +421,44 @@ function Player({ shot }) {
       st.walk *= 0.9;
     }
 
+    // Play mode: a new press starts the shot, the release decides it.
+    // A press while he is still getting to the spot waits; if you are still holding when he
+    // arrives, the shot starts then, and the meter is timed from that moment.
+    if (g && g.pressId !== st.seenPress) st.seenPress = g.pressId;
+    if (g && playing && st.mode === 'play' && !st.press && !moving && g.down && st.started !== g.pressId) {
+      st.started = g.pressId;
+      const waited = now - g.downAt > 120; // pressed during the walk or the last shot
+      st.press = { id: g.pressId, downAt: waited ? now : g.downAt };
+      st.gatherFrom = dribbleBall(st.t);
+      st.result = null;
+      st.t = DRIB;
+    }
+    if (st.press && !st.result) {
+      const held = playing && g.down && g.pressId === st.press.id;
+      let h = null;
+      if (!held) h = ((g && g.upAt >= st.press.downAt ? g.upAt : now) - st.press.downAt) / 1000;
+      else if ((now - st.press.downAt) / 1000 >= METER_FULL) h = METER_FULL;
+      if (h !== null) {
+        st.result = judge(Math.min(Math.max(h, 0), METER_FULL), st.shot);
+        if (st.result.q === 'perfect') sfx('perfect');
+        g?.onEvent?.({ type: 'release', ...st.result });
+      }
+    }
+
     st.t += dt;
+    if (st.mode === 'play') {
+      if (!st.press) st.t %= DRIB; // waiting on you: keep dribbling
+      else if (!st.result && st.t > REL) st.t = REL; // hang at the top of the jump until release
+    }
     if (st.t >= total()) {
       st.t = 0;
       st.R = null;
       st.plan = null;
-      st.mode = rollOutcome();
+      st.shotPlan = null;
+      st.press = null;
+      st.result = null;
+      st.gatherFrom = null;
+      st.mode = playing ? 'play' : rollOutcome();
     }
     const t = st.t;
     if (st.mode === 'dunk' && !st.plan && t >= DRIB) st.plan = planDunk(st.pos);
@@ -409,12 +530,13 @@ function Player({ shot }) {
         tilt = tau < 0 ? RIM_BEND * ease(clamp01((t - P.t4) / 0.12)) : RIM_BEND * Math.cos(22 * tau) * Math.exp(-5 * tau);
       }
     } else {
-      // Jump shot: crouch, then jump.
+      // Jump shot: crouch, then jump. In play mode he holds at the top until the release is decided.
       const crouch = Math.sin(Math.PI * clamp01((t - DRIB) / (GATHER + RISE))) * 0.55;
       const jt = clamp01((t - (DRIB + GATHER)) / 0.6);
       bend = crouch;
       bodyY = -0.94 * (1 - Math.cos(crouch)) + cfg.jump * Math.sin(Math.PI * jt);
-      phase = t < DRIB ? 'dribble' : t < REL ? 'shoot' : 'flight';
+      const holding = st.mode === 'play' && st.press && !st.result;
+      phase = t < DRIB ? 'dribble' : t < REL || holding ? 'shoot' : 'flight';
     }
 
     const yaw = Math.atan2(RIM.x - pos.x, RIM.z - pos.z);
@@ -455,6 +577,8 @@ function Player({ shot }) {
       case 'dribble':
         ballLocal = dribbleBall(t);
         dribbleHands(ballLocal);
+        if (st.mode === 'play' && (crossed(st.dribT, t, 0.25) || crossed(st.dribT, t, 0.75))) sfx('dribble');
+        st.dribT = t;
         break;
       case 'drive':
         ballLocal = dribbleBall(u * P.nDrib);
@@ -497,10 +621,11 @@ function Player({ shot }) {
         break;
       }
       case 'shoot': {
-        const g = t < DRIB + GATHER;
-        ballLocal = g
-          ? dribbleBall(DRIB).lerp(chest, ease((t - DRIB) / GATHER))
-          : chest.clone().lerp(top, ease((t - DRIB - GATHER) / RISE));
+        const from = st.gatherFrom ? st.gatherFrom.clone() : dribbleBall(DRIB);
+        ballLocal =
+          t < DRIB + GATHER
+            ? from.lerp(chest, ease((t - DRIB) / GATHER))
+            : chest.clone().lerp(top, ease(clamp01((t - DRIB - GATHER) / RISE)));
         onBall(ballLocal);
         break;
       }
@@ -532,48 +657,79 @@ function Player({ shot }) {
     } else {
       if (!st.R) {
         st.R = root.current.localToWorld(top.clone());
-        // Left of a shooter facing f is (f.z, 0, -f.x).
-        const f = v3(RIM.x - st.R.x, 0, RIM.z - st.R.z).normalize();
-        const side = st.mode === 'missL' ? 1 : st.mode === 'missR' ? -1 : 0;
-        const lat = v3(f.z, 0, -f.x).multiplyScalar(side);
-        st.aim = RIM.clone().addScaledVector(lat, MISS_AIM);
-        if (side) st.aim.y += 0.04;
-        st.carom = lat.multiplyScalar(1.5).addScaledVector(f, -0.5); // kicks out and back toward him
+        st.shotPlan = planShot(st.R, st.mode === 'play' ? st.result.kind : st.mode);
+        st.arrived = false;
       }
-      const R = st.R;
+      const sp = st.shotPlan;
       const fu = (t - REL) / tf;
       if (fu <= 1) {
         // Release -> rim on a parabola.
-        ball.current.position.lerpVectors(R, st.aim, fu);
+        ball.current.position.lerpVectors(st.R, sp.aim, fu);
         ball.current.position.y += cfg.apex * 4 * fu * (1 - fu);
       } else {
         const tb = t - REL - tf;
-        if (st.mode === 'make') {
+        if (!st.arrived) {
+          st.arrived = true;
+          if (sp.make) sfx('swish');
+          else if (sp.kind === 'airball') sfx('dribble');
+          else sfx('clank', sp.kind === 'brick');
+          if (st.mode === 'play') g?.onEvent?.({ type: 'result', make: sp.make, kind: sp.kind });
+        }
+        if (sp.make) {
           throughNet(ball.current.position, tb, 0, FALL, POST, hand());
           shakeNet(tb, 0.35);
         } else {
-          tilt = 0.06 * Math.sin(45 * tb) * Math.exp(-8 * tb); // clank
-          const { aim, carom } = st;
-          if (tb < MISS_FALL) {
-            ball.current.position.set(
-              aim.x + carom.x * tb,
-              aim.y + MISS_UP * tb - 0.5 * G * tb * tb,
-              aim.z + carom.z * tb,
-            );
+          tilt = sp.clank * Math.sin(45 * tb) * Math.exp(-8 * tb); // rim rattles
+          const { aim, carom } = sp;
+          if (tb < sp.fall) {
+            ball.current.position.set(aim.x + carom.x * tb, aim.y + sp.up * tb - 0.5 * G * tb * tb, aim.z + carom.z * tb);
           } else {
-            const tau = clamp01((tb - MISS_FALL) / (MISS_POST - MISS_FALL));
-            bounceBack(ball.current.position, aim.x + carom.x * MISS_FALL, aim.z + carom.z * MISS_FALL, tau, hand(), 1.1);
+            const tau = clamp01((tb - sp.fall) / (sp.post - sp.fall));
+            bounceBack(ball.current.position, aim.x + carom.x * sp.fall, aim.z + carom.z * sp.fall, tau, hand(), 1.1);
           }
         }
       }
     }
     rim.current.rotation.x = tilt;
     ball.current.rotation.x += dt * 6;
+
+    // ---- the shot meter, beside the player ----
+    anchor.current.position.set(pos.x + 0.55, 1.1, pos.z - 0.55);
+    const m = meterEl.current;
+    if (m && fillEl.current && bandEl.current && labelEl.current) {
+      const on = st.mode === 'play' && !!st.press;
+      if (m.dataset.on !== String(on)) m.dataset.on = String(on);
+      if (on) {
+        const w = greenWindow(st.shot);
+        const h = st.result ? st.result.held : Math.min(METER_FULL, (now - st.press.downAt) / 1000);
+        const f = h / METER_FULL;
+        fillEl.current.style.height = `calc(${(f * 100).toFixed(2)}% - ${(4 * f).toFixed(2)}px)`;
+        fillEl.current.dataset.zone = h < PERFECT_T - w ? 'build' : h <= PERFECT_T + w ? 'green' : 'late';
+        bandEl.current.style.bottom = `${(((PERFECT_T - w) / METER_FULL) * 100).toFixed(2)}%`;
+        bandEl.current.style.height = `${(((2 * w) / METER_FULL) * 100).toFixed(2)}%`;
+      }
+      const q = st.result ? st.result.q : '';
+      if (labelEl.current.dataset.q !== q) {
+        labelEl.current.dataset.q = q;
+        labelEl.current.textContent = st.result ? st.result.label : '';
+      }
+    }
   });
 
   return (
     <>
       <Hoop netRef={net} rimRef={rim} />
+      <group ref={anchor}>
+        <Html center portal={overlay} zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
+          <div ref={meterEl} className="hoops-meter" data-on="false" aria-hidden="true">
+            <div className="hoops-meter__track">
+              <div ref={bandEl} className="hoops-meter__band" />
+              <div ref={fillEl} className="hoops-meter__fill" />
+            </div>
+            <div ref={labelEl} className="hoops-meter__label" />
+          </div>
+        </Html>
+      </group>
       <mesh ref={ball} castShadow>
         <sphereGeometry args={[0.12, 24, 16]} />
         <meshStandardMaterial color={C.ball} emissive={C.ball} emissiveIntensity={0.35} roughness={0.6} />
@@ -695,7 +851,7 @@ function IsoCamera() {
 
 const reduceMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export default function HoopsScene({ shot, active = true, eventSource }) {
+export default function HoopsScene({ shot, active = true, eventSource, game, playing = false }) {
   return (
     <Canvas
       orthographic
@@ -703,14 +859,14 @@ export default function HoopsScene({ shot, active = true, eventSource }) {
       dpr={[1, 1.5]}
       eventSource={eventSource}
       eventPrefix={eventSource ? 'client' : 'offset'}
-      frameloop={reduceMotion ? 'demand' : active ? 'always' : 'never'}
+      frameloop={playing ? 'always' : reduceMotion ? 'demand' : active ? 'always' : 'never'}
       camera={{ position: [15, 13, 15], zoom: 40, near: -50, far: 200 }}
       aria-label={`Isometric basketball court, player shooting a ${SHOTS[shot].name.toLowerCase()}`}
       role="img">
       <IsoCamera />
       <Lights />
       <Court />
-      <Player shot={shot} />
+      <Player shot={shot} game={game} />
     </Canvas>
   );
 }
